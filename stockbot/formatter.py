@@ -35,6 +35,7 @@ def format_quote(quote: Quote) -> str:
             "{} ({})".format(quote.symbol.name, quote.symbol.code),
             "최근 확인 가격: {}".format(format_price(quote.price)),
             "전일 대비: {}".format(format_change_rate(quote.change_rate)),
+            "최근 1년 최고 종가 대비: {}".format(format_change_rate(quote.drawdown_rate)),
             "",
             "가격 기준일: {}".format(format_price_date(quote.as_of)),
             "데이터 출처: {}".format(SOURCE_LABEL),

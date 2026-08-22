@@ -42,8 +42,9 @@ class FakeTicker:
         )
 
 
-def test_history_request_uses_one_month_of_daily_bars():
-    assert (HISTORY_PERIOD, HISTORY_INTERVAL) == ("1mo", "1d")
+def test_history_request_uses_one_year_of_daily_bars():
+    # 최근 1년 최고 종가를 같은 조회 결과로 계산하므로 1년치가 필요하다
+    assert (HISTORY_PERIOD, HISTORY_INTERVAL) == ("1y", "1d")
 
 
 def test_converts_rows_in_order():
@@ -103,7 +104,7 @@ def test_drops_rows_with_none_close():
 
 
 def test_long_holiday_still_yields_two_valid_closes():
-    # 한 달 조회 구간 안에 연휴로 결측이 길게 이어져도 유효 종가 2개가 순서대로 남는다
+    # 조회 구간 안에 연휴로 결측이 길게 이어져도 유효 종가 2개가 순서대로 남는다
     stamps = ["2026-09-{:02d} 15:30".format(day) for day in range(14, 24)]
     closes = [70000.0] + [float("nan")] * 8 + [71400.0]
     result = closes_from_history(frame_with(seoul_index(*stamps), closes))
@@ -152,6 +153,6 @@ def test_fetch_recent_closes_uses_injected_ticker_factory():
     assert FakeTicker.calls == [
         (
             "005930.KS",
-            {"period": "1mo", "interval": "1d", "auto_adjust": False},
+            {"period": "1y", "interval": "1d", "auto_adjust": False},
         )
     ]

@@ -7,8 +7,8 @@ import yfinance as yf
 
 from stockbot.quotes import KST, ClosePoint
 
-# 설·추석 연휴에도 유효 거래일 2개를 확보하려고 한 달치를 받는다
-HISTORY_PERIOD = "1mo"
+# 전일 대비와 최근 1년 최고 종가를 한 번의 조회로 모두 계산하려고 1년치를 받는다
+HISTORY_PERIOD = "1y"
 HISTORY_INTERVAL = "1d"
 
 

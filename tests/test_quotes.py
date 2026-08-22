@@ -21,6 +21,12 @@ TODAY = datetime(2026, 8, 22, 15, 30, tzinfo=KST)
 NAIVE_YESTERDAY = datetime(2026, 8, 21, 15, 30)
 NAIVE_TODAY = datetime(2026, 8, 22, 15, 30)
 
+LAST_YEAR = datetime(2025, 12, 1, 15, 30, tzinfo=KST)      # TODAY 기준 최근 1년 안
+TWO_YEARS_AGO = datetime(2024, 8, 22, 15, 30, tzinfo=KST)  # TODAY 기준 최근 1년 밖
+NAIVE_LAST_YEAR = datetime(2025, 12, 1, 15, 30)
+ONE_YEAR_BEFORE_TODAY = TODAY - timedelta(days=365)
+JUST_OUTSIDE_ONE_YEAR = TODAY - timedelta(days=366)
+
 NAN = float("nan")
 INF = float("inf")
 NEG_INF = float("-inf")
@@ -138,9 +144,86 @@ def test_get_quote_error_does_not_leak_internal_details():
     assert isinstance(error.value.__cause__, RuntimeError)
 
 
-def test_quote_has_only_demo_start_fields():
-    # 거래량·낙폭 등 demo-start 범위 밖 필드가 섞이지 않았는지 고정한다
+def test_quote_has_only_the_planned_fields():
+    # 거래량 등 범위 밖 필드가 섞이지 않았는지 고정한다
     names = {field.name for field in fields(Quote)}
-    assert names == {"symbol", "price", "previous_close", "change_rate", "as_of"}
-    for forbidden in ("volume", "drawdown", "high", "low", "news", "chart"):
+    assert names == {
+        "symbol",
+        "price",
+        "previous_close",
+        "change_rate",
+        "year_high_close",
+        "drawdown_rate",
+        "as_of",
+    }
+    for forbidden in ("volume", "low", "news", "chart", "order"):
         assert forbidden not in names
+
+
+# --- 최근 1년 최고 종가 대비 낙폭 ------------------------------------------
+
+
+def with_older(*points):
+    """오래된 종가들 뒤에 전일 70,000원·최근 71,400원을 붙인다."""
+    return list(points) + two_closes(70000.0, 71400.0)
+
+
+def test_year_high_close_and_drawdown_rate():
+    quote = build_quote(SAMSUNG, with_older(ClosePoint(at=LAST_YEAR, close=84000.0)))
+    assert quote.year_high_close == 84000.0
+    assert quote.drawdown_rate == pytest.approx(-15.0)
+
+
+def test_drawdown_leaves_the_previous_day_numbers_untouched():
+    quote = build_quote(SAMSUNG, with_older(ClosePoint(at=LAST_YEAR, close=84000.0)))
+    assert quote.price == 71400.0
+    assert quote.previous_close == 70000.0
+    assert quote.change_rate == pytest.approx(2.0)
+    assert quote.as_of == TODAY
+
+
+def test_drawdown_is_zero_when_the_latest_close_is_the_year_high():
+    quote = build_quote(SAMSUNG, with_older(ClosePoint(at=LAST_YEAR, close=60000.0)))
+    assert quote.year_high_close == 71400.0
+    assert quote.drawdown_rate == pytest.approx(0.0)
+
+
+def test_year_high_uses_available_closes_when_history_is_short():
+    # 1년치가 없어도 받은 종가 중 최고값만 쓰고 숫자를 지어내지 않는다
+    quote = build_quote(SAMSUNG, two_closes(80000.0, 71400.0))
+    assert quote.year_high_close == 80000.0
+    assert quote.drawdown_rate == pytest.approx(-10.75)
+
+
+def test_year_high_ignores_closes_older_than_one_year():
+    closes = with_older(
+        ClosePoint(at=TWO_YEARS_AGO, close=99000.0),
+        ClosePoint(at=LAST_YEAR, close=84000.0),
+    )
+    assert build_quote(SAMSUNG, closes).year_high_close == 84000.0
+
+
+def test_year_high_includes_the_close_exactly_one_year_before_the_latest():
+    closes = with_older(ClosePoint(at=ONE_YEAR_BEFORE_TODAY, close=84000.0))
+    assert build_quote(SAMSUNG, closes).year_high_close == 84000.0
+
+
+def test_year_high_excludes_the_close_one_day_outside_the_window():
+    closes = with_older(ClosePoint(at=JUST_OUTSIDE_ONE_YEAR, close=99000.0))
+    assert build_quote(SAMSUNG, closes).year_high_close == 71400.0
+
+
+@pytest.mark.parametrize(
+    "unusable",
+    [
+        pytest.param(ClosePoint(at=LAST_YEAR, close=NAN), id="nan"),
+        pytest.param(ClosePoint(at=LAST_YEAR, close=INF), id="inf"),
+        pytest.param(ClosePoint(at=LAST_YEAR, close=NEG_INF), id="neg-inf"),
+        pytest.param(ClosePoint(at=LAST_YEAR, close=0.0), id="zero"),
+        pytest.param(ClosePoint(at=LAST_YEAR, close=-1.0), id="negative"),
+        pytest.param(ClosePoint(at=NAIVE_LAST_YEAR, close=99000.0), id="naive"),
+    ],
+)
+def test_year_high_skips_unusable_older_closes(unusable):
+    closes = with_older(unusable, ClosePoint(at=LAST_YEAR, close=84000.0))
+    assert build_quote(SAMSUNG, closes).year_high_close == 84000.0

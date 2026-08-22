@@ -21,10 +21,12 @@ TABLE = load_symbols()
 NAMES = symbol_names(TABLE)
 SAMSUNG = find_symbol("삼성전자", TABLE)
 
+PEAK_DAY = datetime(2026, 3, 2, 15, 30, tzinfo=KST)  # 최근 1년 안의 최고 종가
 YESTERDAY = datetime(2026, 8, 21, 15, 30, tzinfo=KST)
 TODAY = datetime(2026, 8, 22, 15, 30, tzinfo=KST)
 
-TWO_CLOSES = [
+CLOSES = [
+    ClosePoint(at=PEAK_DAY, close=84000.0),
     ClosePoint(at=YESTERDAY, close=70000.0),
     ClosePoint(at=TODAY, close=71400.0),
 ]
@@ -33,6 +35,7 @@ EXPECTED_QUOTE = (
     "삼성전자 (005930)\n"
     "최근 확인 가격: 71,400원\n"
     "전일 대비: +2.0%\n"
+    "최근 1년 최고 종가 대비: -15.0%\n"
     "\n"
     "가격 기준일: 2026-08-22 (KST)\n"
     "데이터 출처: Yahoo Finance"
@@ -43,7 +46,7 @@ def make_fetcher(seen=None, closes=None):
     def fetcher(ticker):
         if seen is not None:
             seen.append(ticker)
-        return TWO_CLOSES if closes is None else closes
+        return CLOSES if closes is None else closes
 
     return fetcher
 

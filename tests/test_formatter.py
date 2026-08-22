@@ -28,10 +28,19 @@ FORBIDDEN_WORDS = [
 ]
 
 
-def quote_of(symbol, price, previous, rate):
+def quote_of(symbol, price, previous, rate, year_high, drawdown):
     return Quote(
-        symbol=symbol, price=price, previous_close=previous, change_rate=rate, as_of=MOMENT
+        symbol=symbol,
+        price=price,
+        previous_close=previous,
+        change_rate=rate,
+        year_high_close=year_high,
+        drawdown_rate=drawdown,
+        as_of=MOMENT,
     )
+
+
+SAMSUNG_QUOTE = quote_of(SAMSUNG, 71400.0, 70000.0, 2.0, 84000.0, -15.0)
 
 
 def test_source_label_is_yahoo_finance():
@@ -100,24 +109,38 @@ def test_format_quote_matches_required_layout():
         "삼성전자 (005930)\n"
         "최근 확인 가격: 71,400원\n"
         "전일 대비: +2.0%\n"
+        "최근 1년 최고 종가 대비: -15.0%\n"
         "\n"
         "가격 기준일: 2026-08-22 (KST)\n"
         "데이터 출처: Yahoo Finance"
     )
-    assert format_quote(quote_of(SAMSUNG, 71400.0, 70000.0, 2.0)) == expected
+    assert format_quote(SAMSUNG_QUOTE) == expected
+
+
+def test_format_quote_shows_zero_when_the_price_is_at_the_year_high():
+    # 최고 종가와 같으면 '-0.0%'가 아니라 '0.0%'로 표시한다
+    message = format_quote(quote_of(SAMSUNG, 71400.0, 70000.0, 2.0, 71400.0, 0.0))
+    assert "최근 1년 최고 종가 대비: 0.0%" in message
+    assert "-0.0%" not in message
+
+
+def test_format_quote_does_not_show_the_year_high_price_itself():
+    # 추가하기로 한 것은 낙폭 한 줄뿐이다
+    assert "84,000원" not in format_quote(SAMSUNG_QUOTE)
 
 
 def test_format_quote_for_preferred_stock():
-    message = format_quote(quote_of(PREFERRED, 59300.0, 59700.0, -0.67))
+    message = format_quote(quote_of(PREFERRED, 59300.0, 59700.0, -0.67, 70000.0, -15.29))
     assert message.startswith("삼성전자우 (005935)\n")
     assert "005930" not in message  # 보통주 코드로 잘못 표시되면 안 된다
     assert "전일 대비: -0.7%" in message
+    assert "최근 1년 최고 종가 대비: -15.3%" in message
 
 
 def test_user_messages_avoid_forbidden_words():
     # 사용자에게 나가는 모든 메시지를 한 번에 검사한다
     messages = [
-        format_quote(quote_of(SAMSUNG, 71400.0, 70000.0, 2.0)),
+        format_quote(SAMSUNG_QUOTE),
         format_unknown_symbol("테슬라", NAMES),
         format_lookup_failure(SAMSUNG),
         format_start_guide(NAMES),

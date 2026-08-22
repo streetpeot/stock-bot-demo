@@ -1,13 +1,15 @@
-"""가격 모델, 종가 유효성 검증, 전일 대비 등락률 계산. 네트워크에 접근하지 않는다."""
+"""가격 모델, 종가 유효성 검증, 등락률·낙폭 계산. 네트워크에 접근하지 않는다."""
 import math
 from dataclasses import dataclass
-from datetime import datetime
-from typing import Callable, Sequence
+from datetime import datetime, timedelta
+from typing import Callable, Optional, Sequence
 from zoneinfo import ZoneInfo
 
 from stockbot.symbols import Symbol
 
 KST = ZoneInfo("Asia/Seoul")
+# "최근 1년"은 최근 확인 종가의 기준 시각에서 365일 전까지로 정의한다
+YEAR_WINDOW = timedelta(days=365)
 
 
 class QuoteUnavailableError(Exception):
@@ -26,16 +28,35 @@ class Quote:
     price: float
     previous_close: float
     change_rate: float
+    year_high_close: float
+    drawdown_rate: float
     as_of: datetime
 
 
-def _require_usable(point: ClosePoint, label: str) -> None:
+def _unusable_reason(point: ClosePoint) -> Optional[str]:
     if not math.isfinite(point.close):
-        raise QuoteUnavailableError("{} 종가가 유한한 숫자가 아닙니다".format(label))
+        return "종가가 유한한 숫자가 아닙니다"
     if point.close <= 0:
-        raise QuoteUnavailableError("{} 종가가 0보다 크지 않습니다".format(label))
+        return "종가가 0보다 크지 않습니다"
     if point.at.tzinfo is None or point.at.utcoffset() is None:
-        raise QuoteUnavailableError("{} 기준 시각에 시간대 정보가 없습니다".format(label))
+        return "기준 시각에 시간대 정보가 없습니다"
+    return None
+
+
+def _require_usable(point: ClosePoint, label: str) -> None:
+    reason = _unusable_reason(point)
+    if reason is not None:
+        raise QuoteUnavailableError("{} {}".format(label, reason))
+
+
+def _year_high_close(closes: Sequence[ClosePoint], latest: ClosePoint) -> float:
+    # latest는 이미 검증됐고 창 안에 있으므로 후보는 항상 1개 이상이다
+    window_start = latest.at - YEAR_WINDOW
+    return max(
+        point.close
+        for point in closes
+        if _unusable_reason(point) is None and point.at >= window_start
+    )
 
 
 def build_quote(symbol: Symbol, closes: Sequence[ClosePoint]) -> Quote:
@@ -47,11 +68,15 @@ def build_quote(symbol: Symbol, closes: Sequence[ClosePoint]) -> Quote:
     _require_usable(latest, "최근")
 
     change_rate = (latest.close - previous.close) / previous.close * 100
+    year_high_close = _year_high_close(closes, latest)
+    drawdown_rate = (latest.close - year_high_close) / year_high_close * 100
     return Quote(
         symbol=symbol,
         price=latest.close,
         previous_close=previous.close,
         change_rate=change_rate,
+        year_high_close=year_high_close,
+        drawdown_rate=drawdown_rate,
         as_of=latest.at.astimezone(KST),
     )
 
