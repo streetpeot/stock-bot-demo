@@ -1,0 +1,21 @@
+# Secret values
+.env
+
+# Python virtual environment
+.venv/
+
+# Python cache and test outputs
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Logs
+*.log
+
+# macOS
+.DS_Store
+
+# Claude Code local-only settings
+.claude/settings.local.json
